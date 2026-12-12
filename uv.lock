@@ -328,7 +328,7 @@ wheels = [
 [[package]]
 name = "hiro-qq"
 version = "0.3.0"
-source = { git = "https://github.com/HarcicYang/hiro-qq.git#29e35913ceeb6d580a183ce6a0fa1cf0bc4f8850" }
+source = { git = "https://github.com/HarcicYang/hiro-qq.git#a9f489cb8358239cc1eca89c6d0cdff7feb44fef" }
 dependencies = [
     { name = "av", version = "18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "av", version = "19.0.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },

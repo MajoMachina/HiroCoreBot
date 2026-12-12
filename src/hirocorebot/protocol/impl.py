@@ -148,10 +148,10 @@ class HiroImpl:
         )
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
         if len(new_msg) == 1 and isinstance(new_msg[0], MulitMsg):
-            seq = await self.hiro.client.send_friend_forward_msg(new_msg[0], uid)
+            seq, rand = await self.hiro.client.send_friend_forward_msg(new_msg[0], uid)
         else:
             new_msg = cast(list[Element], new_msg)
-            seq = await self.hiro.client.send_friend_msg(uid=uid, msg_chain=new_msg)
+            seq, rand = await self.hiro.client.send_friend_msg(uid=uid, msg_chain=new_msg)
         text = ""
         for i in new_msg:
             text += i.display
@@ -161,6 +161,7 @@ class HiroImpl:
                 scene_type="user",
                 scene_id=data.user_id,
                 seq=seq,
+                rand=rand,
                 timestamp=round(time.time()),
                 uid=self.hiro.client.uid,
                 uin=self.hiro.client.uin,
@@ -177,16 +178,10 @@ class HiroImpl:
             target=TargetInfo(target="group", id=data.group_id),
         )
         if len(new_msg) == 1 and isinstance(new_msg[0], MulitMsg):
-            seq = await self.hiro.client.send_grp_forward_msg(new_msg[0], data.group_id)  # type: ignore
+            seq, rand = await self.hiro.client.send_grp_forward_msg(new_msg[0], data.group_id)  # type: ignore
         else:
             new_msg = cast(list[Element], new_msg)
-            seq = await self.hiro.client.send_grp_msg(grp_id=data.group_id, msg_chain=new_msg)
-        try:
-            rand = (
-                await self.hiro.client.get_grp_msg(grp_id=data.group_id, start=seq, end=seq, filter_deleted_msg=False)
-            )[0].rand
-        except (AttributeError, IndexError, KeyError):
-            rand = 0
+            seq, rand = await self.hiro.client.send_grp_msg(grp_id=data.group_id, msg_chain=new_msg)
         text = ""
         for i in new_msg:
             text += i.display
@@ -227,7 +222,7 @@ class HiroImpl:
             TargetInfo(target="user", id=data.user_id),
         )
         uid = await info_mgr.uid_mgr.from_uin(data.user_id)
-        seq = await self.hiro.client.send_friend_forward_msg(forward, uid)
+        seq, rand = await self.hiro.client.send_friend_forward_msg(forward, uid)
         msgid = await info_mgr.msgid_mgr.add(
             MsgInfo(
                 raw_msg=[forward],
@@ -238,6 +233,7 @@ class HiroImpl:
                 uid=self.hiro.client.uid,
                 uin=self.hiro.client.uin,
                 text="[聊天记录]",
+                rand=rand,
             )
         )
         return SendMessageResponse(status="ok", retcode=0, data=SendMsgRsp(message_id=msgid))
@@ -248,18 +244,7 @@ class HiroImpl:
             data.messages,
             TargetInfo(target="group", id=data.group_id),
         )
-        seq = await self.hiro.client.send_grp_forward_msg(forward, data.group_id)
-        try:
-            rand = (
-                await self.hiro.client.get_grp_msg(
-                    grp_id=data.group_id,
-                    start=seq,
-                    end=seq,
-                    filter_deleted_msg=False,
-                )
-            )[0].rand
-        except (AttributeError, IndexError, KeyError):
-            rand = 0
+        seq, rand = await self.hiro.client.send_grp_forward_msg(forward, data.group_id)
         msgid = await info_mgr.msgid_mgr.add(
             MsgInfo(
                 raw_msg=[forward],
