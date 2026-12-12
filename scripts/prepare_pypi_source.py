@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-GIT_DEPENDENCY = '"hiro-qq @ git+https://github.com/HarcicYang/hiro-qq.git"'
+GIT_DEPENDENCY = '"hiro-qq @ git+https://github.com/MajoMachina/hiro-qq.git"'
 PYPI_DEPENDENCY = '"hiro-qq>=0.3.0,<0.4.0"'
 
 

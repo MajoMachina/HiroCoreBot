@@ -1,6 +1,6 @@
 # HiroCoreBot
 
-HiroCoreBot 是一个 Python 机器人核心，当前提供 OneBot 11 服务，协议层基于 [Hiro QQ](https://github.com/HarcicYang/hiro-qq)。
+HiroCoreBot 是一个 Python 机器人核心，当前提供 OneBot 11 服务，协议层基于 [Hiro QQ](https://github.com/MajoMachina/hiro-qq)。
 
 *🖋この世界を正すことができるのは、私だけだ！*
 
@@ -37,15 +37,15 @@ hook 方案的 OneBot 实现的用户。
 
 ### 使用预编译版本
 
-前往 [Actions](https://github.com/HarcicYang/EulerOneBot/actions/workflows/build_release.yaml) 下载对应平台的压缩包并运行。
+前往 [Actions](https://github.com/MajoMachina/HiroCoreBot/actions/workflows/build_release.yaml) 下载对应平台的压缩包并运行。
 
 首次启动会在可执行文件旁生成 `appconfig.json`。填写后重新启动即可。
 
 ### 从源码运行
 
 ```shell
-git clone https://github.com/HarcicYang/EulerOneBot.git
-cd EulerOneBot
+git clone https://github.com/MajoMachina/HiroCoreBot.git
+cd HiroCoreBot
 uv sync
 uv run hiro.onebot
 ```
