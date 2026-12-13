@@ -1,5 +1,9 @@
 # 性能基准
 
+> [!NOTE]
+> 基准测试方法和报告系 AIGC，作者不保证其准确性，数据仅供参考
+
+
 基准脚本位于 [`scripts/benchmark.py`](../scripts/benchmark.py)，覆盖模型校验、消息转换、SQLite、API 分发、HTTP 和 WebSocket。
 
 测试环境为 i5-1135G7 / 16GB / Linux，Python 3.11，默认 4 个 API worker：

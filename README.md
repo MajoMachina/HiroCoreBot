@@ -1,6 +1,6 @@
 # HiroCoreBot
 
-HiroCoreBot 是一个 Python 机器人核心，当前提供 OneBot 11 服务，协议层基于 [Hiro QQ](https://github.com/MajoMachina/hiro-qq)。
+纯粹 Python 的 OneBot 11 协议实现，使用 [Hiro QQ](https://github.com/MajoMachina/hiro-qq)。
 
 *🖋この世界を正すことができるのは、私だけだ！*
 

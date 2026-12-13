@@ -74,7 +74,7 @@ uv run python scripts/gen_schema.py
 | 字段 | 说明 |
 |------|------|
 | `$schema` | 编辑器使用的 schema 路径，程序解析时忽略 |
-| `log_level` | `TRACE` / `DEBUG` / `INFO` / `WARNING` / `ERROR` / `CRITICAL`，请注意 `DEBUG`的语义差异 |
+| `log_level` | `TRACE` / `DEBUG` / `INFO` / `WARNING` / `ERROR` / `CRITICAL`，**请注意 `DEBUG`的语义差异** |
 | `log_nf` | 控制台日志是否使用 Nerd Font 图标 |
 | `access_token` | HTTP、正向 WebSocket、反向 WebSocket 的鉴权 Token；留空表示不鉴权 |
 | `api_workers` | API 分发 worker 数，默认 `4`，必须大于等于 `1` |
