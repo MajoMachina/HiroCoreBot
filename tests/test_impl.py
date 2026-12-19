@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+from hiro.client.events.friend import FriendMessage
 from hiro.client.message import elems
 from hiro.utils.binary.protobuf import proto_encode
 
@@ -33,6 +34,7 @@ from hirocorebot.onebot.segments import (
     GreyTipsData,
     Poke,
     PokeData,
+    Reply,
     Rps,
     RpsData,
     Text,
@@ -535,5 +537,34 @@ def test_get_status_returns_protocol_state_and_process_metrics():
         assert rsp.data.online is False
         assert rsp.data.good is True
         assert rsp.data.memory >= 0
+
+    run(main())
+
+
+def test_friend_message_quote_converts_to_reply_segment(tmp_path):
+    async def main():
+        mgr = await init_mgr(tmp_path)
+        try:
+            event = FriendMessage(
+                from_uin=20002,
+                from_uid="u_friend",
+                to_uin=10001,
+                to_uid="u_self",
+                seq=11,
+                client_seq=1,
+                rand=2,
+                timestamp=123,
+                msg="reply text",
+                msg_chain=[
+                    elems.Quote(seq=10, uin=10001, timestamp=100, uid="u_self", msg="orig"),
+                    elems.Text(text="reply text"),
+                ],
+            )
+            out = await to_onebot_msg(adp=cast(Any, None), event=event)
+            assert isinstance(out[0], Reply)
+            stored = await mgr.msgid_mgr.fetch(int(out[0].data.id))
+            assert (stored.scene_type, stored.scene_id, stored.seq) == ("user", 20002, 10)
+        finally:
+            await mgr.close()
 
     run(main())

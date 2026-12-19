@@ -45,10 +45,10 @@ async def to_onebot_msg(
         if isinstance(i, elems.Text):
             new.append(seg.Text(data=seg.TextData(text=i.text)))
         elif isinstance(i, elems.Quote):
-            if event and isinstance(event, GroupMessage):
+            if event is not None:
                 info = MsgInfo(
-                    scene_type="group",
-                    scene_id=event.grp_id,
+                    scene_type="group" if isinstance(event, GroupMessage) else "user",
+                    scene_id=event.grp_id if isinstance(event, GroupMessage) else event.from_uin,
                     uin=i.uin,
                     uid=i.uid,
                     timestamp=i.timestamp,
