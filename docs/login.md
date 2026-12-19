@@ -1,36 +1,36 @@
 # 登录与签名
 
-QQ 登录依赖协议参数和签名服务。相关字段都位于 `appconfig.json` 的 `login` 下，完整配置示例见 [配置](configuration.md)。
+相关字段都在 `appconfig.json` 的 `login` 下，完整示例见 [配置](configuration.md)。
 
 ## 协议类型
 
-`login.protocol` 用于选择内置客户端参数：
+`login.protocol` 决定用哪套客户端参数登录，目前内置这几套：
 
 | 取值 | 说明 |
 |------|------|
-| `linux` | 默认，Linux QQ |
-| `windows` | Windows QQ |
-| `macos` | macOS QQ |
-| `android_phone` | Android 手机 QQ 9.1.60 |
-| `android_pad` | Android 平板 QQ 9.3.70 |
+| `linux` | 默认，PC 端 Linux QQ |
+| `windows` | PC 端 Windows QQ |
+| `macos` | PC 端 macOS QQ |
+| `android_phone` | 安卓手机 QQ 9.1.60 |
+| `android_pad` | 安卓平板 QQ 9.3.70 |
 
-PC 和 Android 使用不同的封包参数。Android 协议必须搭配支持 Android 接口的签名服务，并且只支持密码登录，不支持扫码。Android 登录的风险控制结果也可能与 PC 不同，建议先使用小号验证。
+前三个用的是 PC 参数，后两个是安卓实现，参数和封包细节参照 Lagrange V2：
+
+- 每个 SSO 包的保留头都会带上 `MsgType = 32` 和 `NtCoreVersion = 100`；
+- 拉用户资料时，用 uin 查的 `0xFE1_2` 单独放行，`MsgType` 置 0；用 uid 查的 `0xFE1_8` 仍然是 32；
+- 文件相关的 OIDB（`0xE37_1700`、`0x6D9_4`）把保留字段填 1。
+
+切协议不用改代码，改配置就行。不过安卓协议必须搭配支持安卓接口的签名服务，而且风控表现和 PC 端不一定一样，建议先拿小号试。
 
 登录密码写在 `login.password`，配置了密码就走密码登录，留空则走扫码登录；`login.protocol` 为 `android_phone` 或 `android_pad` 时必须填写，否则启动时直接报错。
 
-Android 封包沿用了 Lagrange V2 的几项细节：
-
-- SSO 保留头带 `MsgType = 32` 和 `NtCoreVersion = 100`。
-- `0xFE1_2` 按 UIN 查询用户资料时放行，并把 `MsgType` 置为 `0`；`0xFE1_8` 按 UID 查询时仍使用 `32`。
-- 文件相关 OIDB `0xE37_1700` 和 `0x6D9_4` 的保留字段为 `1`。
-
 ## 签名服务
 
-登录时，关键数据包需要由签名服务签名。可以使用 [Lagrange SignApiGuide](https://github.com/LagrangeDev/SignApiGuide) 中列出的服务，也可以使用[本项目自建签名 API](https://api.harcic.me/api/sign/manage)。
+登录 QQ 时需要签名服务为关键数据包签名。除示例所用的 [Lagrange 提供的签名服务 `https://sign.lagrangecore.org`](https://github.com/LagrangeDev/SignApiGuide)，本项目也提供[自建的签名 API](https://api.harcic.me/api/sign/manage)，目前的长时间测试没有遇到风控/踢出问题，注册应该是更加简单的。其步骤大致如下：
 
-本项目自建服务的注册大概是更简易的，只需要您登录 GitHub、设置 Owner QQ，然后创建 access key 并绑定 Bot QQ。
-
-自建服务的配置示例：
+1. 登录您的 GitHub 账户；
+2. 设置 Owner QQ；
+3. 创建 access key 并绑定您的 Bot QQ。
 
 ```json
 {
@@ -42,45 +42,24 @@ Android 封包沿用了 Lagrange V2 的几项细节：
 }
 ```
 
-接入其他签名服务时，把 `signer_url` 和 `signer_token` 换成服务提供的信息。
+若需要接入其它签名服务，把 `signer_url` 与 `signer_token` 换成对应服务提供的信息即可。
 
 ### PC 协议
 
-PC 登录把签名请求发到：
+PC 端签名请求会发到 `{signer_url}/api/sign/sec-sign`。
 
-```text
-{signer_url}/api/sign/sec-sign
-```
+### 安卓协议
 
-### Android 协议
+选了 `android_phone` 或 `android_pad` 之后，登录走的是 OICQ `0x810_9` 那套包，和 PC 的 NT 登录不是一条路。签名请求会发到 `{signer_url}/api/sign`，请求体包含 `uin`、`cmd`、`seq`、`buffer`、`guid`、`version`、`qua`，返回里从 `data.sign`、`data.token`、`data.extra` 读签名。除此之外还会请求两个安卓专用接口：
 
-`android_phone` 和 `android_pad` 走 OICQ `0x810_9` 登录流程。签名服务需要同时支持以下接口：
+- `{signer_url}/energy`：拿 TLV 544
+- `{signer_url}/get_tlv553`：拿 TLV 553
 
-- `{signer_url}/api/sign`：请求体包含 `uin`、`cmd`、`seq`、`buffer`、`guid`、`version`、`qua`，返回 `data.sign`、`data.token`、`data.extra`
-- `{signer_url}/energy`：TLV 544
-- `{signer_url}/get_tlv553`：TLV 553
-
-缺少任一接口都可能导致 Android 登录失败。
+签名服务必须同时支持这三个接口，缺一个都可能登录失败；只支持 PC 那套规范的服务切到安卓协议会直接卡在签名失败。
 
 ## 从签名服务器获取 appinfo
 
-`login.fetch_appinfo` 默认关闭。打开后，启动时会先向签名服务获取 appinfo；获取失败则回退到内置参数。
-
-PC 查询地址：
-
-```text
-{signer_url}/api/sign/sec-sign/appinfo_v2
-```
-
-Android 查询地址：
-
-```text
-{signer_url}/api/sign/appinfo_v2
-```
-
-返回结构兼容 Lagrange V2，会读取 `data` 或 `value` 中的 `os`、`kernel`、`vendor_os`、`qua`、`current_version`、`pt_version`、`sso_version`、`package_name`、`app_id`、`sub_app_id`、`app_client_version`，以及 `sdk_info` 中的 `sdk_version`、`misc_bit_map`、`sub_sig_map`、`main_sig_map`。
-
-开启后，`login.protocol` 只用于决定签名接口和内置回退参数。签名服务不提供 appinfo 接口时保持关闭即可。
+`login.fetch_appinfo` 默认关闭。打开后，启动时会先向签名服务拉取一份 appinfo，拉到了就直接用，拉不到会自动退回内置参数，不会因此登不上。如果签名服务没提供这个接口，保持关闭就行。
 
 ```json
 {
@@ -90,11 +69,30 @@ Android 查询地址：
 }
 ```
 
-## 自定义 appinfo
+开启后，`login.protocol` 只负责两件事：决定签名接口走 PC 还是安卓，以及拉取失败时用哪套内置参数兜底。
 
-不使用自定义协议时，不需要 `appinfo.json`，保持 `login.use_custom` 为 `false`。
+请求地址是在签名接口后面接 `/appinfo_v2`：
 
-使用自定义协议时：
+- PC 协议：`{signer_url}/api/sign/sec-sign/appinfo_v2`
+- 安卓协议：`{signer_url}/api/sign/appinfo_v2`
+
+返回格式兼容 Lagrange V2，读取 `data` 或 `value` 对象。
+
+<details>
+<summary>读取的字段列表</summary>
+
+- 基本字段：`os`、`kernel`、`vendor_os`、`qua`、`current_version`、`pt_version`、`sso_version`、`package_name`、`app_id`、`sub_app_id`、`app_client_version`
+- `sdk_info`：`sdk_version`、`misc_bit_map`、`sub_sig_map`、`main_sig_map`
+
+</details>
+
+## 自定义 appinfo.json
+
+`appinfo.json` 是可选文件。不用自定义协议时，不需要创建它，保持 `login.use_custom` 为 `false`，程序会用 `login.protocol` 指定的内置参数。
+
+如需使用自定义协议，请将下面的示例保存为本地 `appinfo.json`（或替换为目标客户端对应的参数），再在 `appconfig.json` 的 `login` 中启用自定义协议并填写该文件路径：
+
+注意，自定义协议版本可能与前文提到的签名服务不兼容。遇到这种情况时，需要自行准备兼容的签名服务，并在 `login.signer_url` 和 `login.signer_token` 中填写对应配置。
 
 ```json
 {
@@ -105,9 +103,7 @@ Android 查询地址：
 }
 ```
 
-自定义参数可能和现有签名服务不兼容。这种情况下需要准备匹配协议的签名服务，并同步修改 `login.signer_url` 和 `login.signer_token`。
-
-`appinfo.json` 的字段格式如下。示例使用 Linux 参数，其他客户端需要替换为对应版本：
+`appinfo.json` 需要包含 Lagrange `AppInfo` 使用的字段。下面以项目内置的 Linux 协议参数展示完整格式；若要模拟其他客户端，请替换为与目标客户端版本匹配的参数：
 
 ```json
 {
@@ -133,7 +129,7 @@ Android 查询地址：
 
 ## 自定义 sign provider
 
-除了 HTTP 签名服务，也可以在当前进程内完成签名。把实现写入 `sign_provider.py`，该文件不纳入版本控制。
+除了把 `signer_url` 指向一个 HTTP 签名服务，也可以直接在本进程内签名：把实现写进 `sign_provider.py`，再在配置里打开开关。该文件在 `.gitignore` 中、不随仓库提交，可以放心写入自己的算法。
 
 ```json
 {
@@ -145,7 +141,7 @@ Android 查询地址：
 }
 ```
 
-入口是工厂函数，由 hiro-qq 在每次连接时调用：
+入口方法是一个工厂，参数由 hiro-qq 在每次连接时传入，返回值是一个异步签名函数：
 
 ```python
 def sign_provider(sign_url, uin, guid, qua):
@@ -156,12 +152,11 @@ def sign_provider(sign_url, uin, guid, qua):
     return get_sign
 ```
 
-实现时注意：
+几个要点：
 
-- `sign_url` 是 `login.signer_url` 拼接 Token 后的地址。
-- 每次 `run()` 都会重新调用工厂；文件本身只加载一次。
-- 返回 `sign`、`token`、`extra` 三个十六进制字符串；返回空字典表示当前包不签名。
-- nonce 与当前 Unix 秒绑定，需要实时获取，不能缓存。
-- 工厂只有 `qua`，可以用 `V1_AND_` 前缀区分 Android 和 PC。
-
-仓库根目录的 `sign_provider.py` 提供了一个纯 Python 实现，可以直接修改。
+- `sign_url` 就是 `login.signer_url` 拼上 token 后的地址，用不用由你决定；`uin`、`guid`、`qua` 是当次连接的真实值。
+- hiro-qq 每次 `run()` 都会重新调用工厂，所以启动阶段拿不到设备信息也不影响；文件本身只加载一次。
+- 返回值需要 `sign` / `token` / `extra` 三个十六进制串，返回空 dict 表示这个包不签名。
+- 算法里如果用到 nonce，它是与 `time(NULL)` 绑定的：必须自己取当前 Unix 秒，不能缓存。
+- `sign_provider_entry` 填文件中定义的方法名，可以同时放多个实现按需切换。
+- 这个工厂拿不到协议名，只有 `qua`。要在里面区分 PC 和安卓，按 `qua` 是不是 `V1_AND_` 开头判断就行。
