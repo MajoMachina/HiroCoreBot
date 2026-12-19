@@ -218,10 +218,10 @@ class Connector:
         interval = cfg.reconnect_interval / 1000
 
         async def run_client(url: str, role: ReverseRole, *, consume: bool) -> None:
-            headers = {"X-Client-Role": role, "X-Self-ID": str(self.self_id)}
-            if self.access_token:
-                headers["Authorization"] = f"Bearer {self.access_token}"
             while True:
+                headers = {"X-Client-Role": role, "X-Self-ID": str(self.self_id)}
+                if self.access_token:
+                    headers["Authorization"] = f"Bearer {self.access_token}"
                 try:
                     async with websockets.connect(url, additional_headers=headers) as ws:
                         self._reverse_ws[role] = ws

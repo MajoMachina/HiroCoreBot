@@ -25,6 +25,8 @@ class HiroProtocol:
     def __init__(self, cfg: BotConfig, onebot_adapter: OneBotAdapter):
         self.cfg = cfg
         self.adapter = onebot_adapter
+        if hasattr(self.adapter, "connector"):
+            self.adapter.connector.self_id = cfg.login.uin
         self.status = onebot_events.BotStatus(online=False, good=True)
         self._disable_sent = False
         self._tasks: list[asyncio.Task[None]] = []

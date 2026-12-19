@@ -374,6 +374,37 @@ class TestReverseWebSocket:
 
         run(main())
 
+    def test_reverse_websocket_refreshes_self_id_header_on_reconnect(self):
+        async def main():
+            seen_ids: list[str | None] = []
+            second_connected = asyncio.Event()
+
+            async def handler(ws):
+                seen_ids.append(ws.request.headers.get("X-Self-ID"))
+                if len(seen_ids) == 1:
+                    adapter.connector.self_id = 67890
+                    await ws.close()
+                else:
+                    second_connected.set()
+                    await ws.wait_closed()
+
+            async with websockets.serve(handler, "127.0.0.1", 0) as server:
+                port = server.sockets[0].getsockname()[1]
+                adapter = Adapter(
+                    impls=[
+                        ReverseWebsocketConfig(
+                            url=f"ws://127.0.0.1:{port}", use_universal_client=True, reconnect_interval=50
+                        )
+                    ]
+                )
+                adapter.connector.self_id = 12345
+                await adapter.setup()
+                await asyncio.wait_for(second_connected.wait(), timeout=2)
+                assert seen_ids[:2] == ["12345", "67890"]
+                await adapter.close()
+
+        run(main())
+
 
 def test_http_post_pushes_hmac_signed_event_with_self_id():
     async def main():

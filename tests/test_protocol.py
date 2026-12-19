@@ -189,6 +189,7 @@ def test_default_signer_url_embeds_token_and_uses_hiro_signer():
     cfg = BotConfig(login={"uin": 123, "signer_url": "https://sign.example.com", "signer_token": "tok"})
     protocol = HiroProtocol(cfg, Adapter(impls=[]))
 
+    assert protocol.adapter.connector.self_id == 123
     assert protocol.hiro._custom_sign_provider is None
     assert protocol.hiro._sign_url == "https://tok@sign.example.com/api/sign/sec-sign"
 
