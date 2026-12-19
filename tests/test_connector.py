@@ -379,7 +379,6 @@ def test_trigger_cancels_hanging_tasks_and_does_not_stall_on_exception():
     async def main():
         adapter = Adapter(impls=[])
         connector = adapter.connector
-        connector.trigger_timeout = 0.05
         connector._http_post = HTTPPostConfig(url="http://127.0.0.1:1")
 
         cancelled = asyncio.Event()
@@ -393,17 +392,16 @@ def test_trigger_cancels_hanging_tasks_and_does_not_stall_on_exception():
 
         connector._http_post_push = cast(Any, hang)
         started = asyncio.get_running_loop().time()
-        await connector.trigger("{}")
+        await connector.trigger("{}", timeout=0.05)
         assert asyncio.get_running_loop().time() - started < 1
         assert cancelled.is_set()
 
         async def boom(_data: str) -> None:
             raise RuntimeError("push error")
 
-        connector.trigger_timeout = 5.0
         connector._http_post_push = cast(Any, boom)
         started = asyncio.get_running_loop().time()
-        await connector.trigger("{}")
+        await connector.trigger("{}", timeout=5.0)
         assert asyncio.get_running_loop().time() - started < 1
 
     run(main())

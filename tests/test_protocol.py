@@ -64,6 +64,67 @@ def test_protocol_run_cleans_tasks_database_and_client_on_exit(tmp_path, hiro_ex
     run(main())
 
 
+def test_protocol_relog_keeps_background_tasks_alive(tmp_path):
+    class FakeLog:
+        def set_level(self, _level: str) -> None:
+            return None
+
+    class BlockingHiro:
+        def __init__(self, on_start):
+            self.client = FakeClient()
+            self.log = FakeLog()
+            self._on_start = on_start
+
+        def subscribe(self, _ev, _fn):
+            return None
+
+        async def run(self):
+            self._on_start()
+            await asyncio.Event().wait()
+
+    class SecondHiro:
+        def __init__(self, on_run):
+            self.client = FakeClient()
+            self.log = FakeLog()
+            self._on_run = on_run
+
+        def subscribe(self, _ev, _fn):
+            return None
+
+        async def run(self):
+            self._on_run()
+
+    async def main():
+        protocol = HiroProtocol(BotConfig(login={"uin": 1}), Adapter(impls=[]))
+        await im.info_mgr.init(path=str(tmp_path / "test.db"), migrate_from=str(tmp_path / "cache.json"))
+
+        observed: dict[str, Any] = {}
+        first = BlockingHiro(protocol.relog)
+        second = SecondHiro(
+            lambda: observed.update(
+                tasks_alive=[not task.done() for task in protocol._tasks],
+                online=protocol.status.online,
+                impl_rebound=protocol.impl.hiro is second,
+                handler_rebound=protocol.handler.hiro is second,
+            )
+        )
+        protocol.hiro = cast(Any, first)
+        protocol.impl.hiro = cast(Any, first)
+        protocol.handler.hiro = cast(Any, first)
+        protocol._build_hiro = cast(Any, lambda: second)
+
+        await protocol.run(relog_delay=0)
+
+        assert first.client.cleared is True
+        assert observed["tasks_alive"] and all(observed["tasks_alive"])
+        assert observed["online"] is False
+        assert observed["impl_rebound"] is True
+        assert observed["handler_rebound"] is True
+        assert all(task.done() for task in protocol._tasks)
+
+    run(main())
+
+
 def test_connector_close_stops_uvicorn_server():
     async def main():
         adapter = Adapter(impls=[ForwardWebsocketConfig(url="ws://127.0.0.1:0")])

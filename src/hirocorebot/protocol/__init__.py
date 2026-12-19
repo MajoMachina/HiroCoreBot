@@ -87,9 +87,12 @@ class HiroProtocol:
     def relog(self) -> None:
         self._relog_ev.set()
 
-    async def _re_log(self) -> None:
-        await self._cancel_tasks()
-        # noinspection PyProtectedMember
+    async def _re_log(self, delay: float = 10.0) -> None:
+        self.set_online(False)
+        client = getattr(self.hiro, "client", None)
+        if client is not None:
+            # noinspection PyProtectedMember
+            client._task_clear()
         del self.hiro
         self.hiro = self._build_hiro()
 
@@ -97,10 +100,11 @@ class HiroProtocol:
 
         self.impl.hiro = self.hiro
         self.handler.hiro = self.hiro
+        self.handler.last_handled = time.time()
         self._subscribe()
 
-        self._relog_ev = asyncio.Event()
-        await asyncio.sleep(10)
+        self._relog_ev.clear()
+        await asyncio.sleep(delay)
 
     def set_online(self, online: bool) -> None:
         self.status = onebot_events.BotStatus(online=online, good=self.status.good)
@@ -133,7 +137,15 @@ class HiroProtocol:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks.clear()
 
-    async def run(self) -> None:
+    async def _run_hiro(self) -> KeyboardInterrupt | None:
+        # Prevent KeyboardInterrupt in a child Task from bypassing asyncio.wait and finally cleanup.
+        try:
+            await self.hiro.run()
+        except KeyboardInterrupt as exc:
+            return exc
+        return None
+
+    async def run(self, *, relog_delay: float = 10.0) -> None:
         self._subscribe()
 
         try:
@@ -149,15 +161,7 @@ class HiroProtocol:
                 self._tasks.append(asyncio.create_task(self.watchdog_svc()))
             await self.emit_lifecycle("enable")
             while True:
-
-                async def run_hiro() -> KeyboardInterrupt | None:
-                    try:
-                        await self.hiro.run()
-                    except KeyboardInterrupt as exc:
-                        return exc
-                    return None
-
-                hiro = asyncio.create_task(run_hiro())
+                hiro = asyncio.create_task(self._run_hiro())
                 relog = asyncio.create_task(self._relog_ev.wait())
                 try:
                     done, _ = await asyncio.wait(
@@ -176,10 +180,12 @@ class HiroProtocol:
                         raise interrupt
                     break
 
-                await self._re_log()
+                await self._re_log(relog_delay)
         except (KeyboardInterrupt, asyncio.exceptions.CancelledError):
-            # noinspection PyProtectedMember
-            self.hiro.client._task_clear()
+            client = getattr(self.hiro, "client", None)
+            if client is not None:
+                # noinspection PyProtectedMember
+                client._task_clear()
             logger.info("Program exited by user")
         else:
             logger.info("Program exited normally")

@@ -51,7 +51,6 @@ class Connector:
         self.received: asyncio.Queue[str] = asyncio.Queue()
         self.active_websocket_servers: dict[Literal["root", "api", "event"], WebSocket] = dict()
         self.forward_send_timeout = 2.0
-        self.trigger_timeout = 10.0
         self._servers: list[UvicornServer] = []
         self._ws_send_locks: dict[int, asyncio.Lock] = {}
         self._reverse_ws: dict[ReverseRole, ClientConnection | None] = {
@@ -283,7 +282,7 @@ class Connector:
                 continue
             await self._forward_websocket_push(socket, data)
 
-    async def trigger(self, data: str) -> None:
+    async def trigger(self, data: str, *, timeout: float = 10.0) -> None:
         logger.trace(f"Event trigger: {data}")
         tasks: list[asyncio.Task[None]] = []
         if self._http_post is not None:
@@ -301,7 +300,7 @@ class Connector:
         done: set[asyncio.Task[None]] = set()
         pending: set[asyncio.Task[None]] = set(tasks)
         try:
-            done, pending = await asyncio.wait(tasks, timeout=self.trigger_timeout)
+            done, pending = await asyncio.wait(tasks, timeout=timeout)
             if pending:
                 logger.warning("event trigger timed out, giving up")
         finally:
