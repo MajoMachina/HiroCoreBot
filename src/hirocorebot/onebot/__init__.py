@@ -151,9 +151,13 @@ class Adapter:
         await self.connector.close()
 
     def register_awaiter(self, echo: str) -> asyncio.Future[BaseAPIResponse]:
-        future: asyncio.Future[BaseAPIResponse] = asyncio.get_event_loop().create_future()
+        future: asyncio.Future[BaseAPIResponse] = asyncio.get_running_loop().create_future()
         self._pending_responses[echo] = future
         return future
+
+    def unregister_awaiter(self, echo: str, future: asyncio.Future[BaseAPIResponse] | None = None) -> None:
+        if future is None or self._pending_responses.get(echo) is future:
+            self._pending_responses.pop(echo, None)
 
     async def trigger(self, event: BaseEvent) -> None:
         await self.connector.trigger(event.model_dump_json())
@@ -161,6 +165,8 @@ class Adapter:
     async def report(self, rsp: BaseAPIResponse) -> None:
         text = f"API Result: {rsp}"
         logger.info(text if len(text) <= 450 else text[:450] + f"...({len(text) - 450} more)")
-        if rsp.echo and rsp.echo in self._pending_responses:
-            self._pending_responses.pop(rsp.echo).set_result(rsp)
+        if isinstance(rsp.echo, str) and rsp.echo in self._pending_responses:
+            future = self._pending_responses.pop(rsp.echo)
+            if not future.done():
+                future.set_result(rsp)
         await self.connector.report(rsp.model_dump_json())

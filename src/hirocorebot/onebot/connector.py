@@ -111,7 +111,7 @@ class Connector:
             self.active_websocket_servers.pop(key, None)
             self._ws_send_locks.pop(id(websocket), None)
 
-    async def set_http(self, _cfg: HTTPConfig) -> None:
+    async def set_http(self, _cfg: HTTPConfig, *, timeout: float = 30.0) -> None:
         self.http_app = FastAPI()
 
         @self.http_app.api_route("/{action:path}", methods=["GET", "POST"])
@@ -145,14 +145,20 @@ class Connector:
                     return JSONResponse({"status": "failed", "retcode": 1400, "data": None, "echo": None}, 406)
             params.update({k: _convert_str(v) for k, v in request.query_params.items()})
             params.pop("access_token", None)
-            echo = params.pop("echo", "") or f"e{uuid.uuid4().hex[:8]}"
-            future = self.adapter.register_awaiter(echo)
-            await self.received.put(json.dumps({"action": action, "params": params, "echo": echo}))
+            user_echo = params.pop("echo", None)
+            req_echo = f"e{uuid.uuid4().hex[:8]}"
+            future = self.adapter.register_awaiter(req_echo)
             try:
-                rsp = await asyncio.wait_for(future, timeout=30)
-            except TimeoutError:
-                return JSONResponse({"status": "failed", "retcode": 1, "data": None, "echo": echo}, 503)
-            return JSONResponse(rsp.model_dump(), 404 if rsp.retcode == 1404 else 200)
+                await self.received.put(json.dumps({"action": action, "params": params, "echo": req_echo}))
+                try:
+                    rsp = await asyncio.wait_for(future, timeout=timeout)
+                except TimeoutError:
+                    return JSONResponse({"status": "failed", "retcode": 1, "data": None, "echo": user_echo}, 503)
+            finally:
+                self.adapter.unregister_awaiter(req_echo, future)
+            payload = rsp.model_dump()
+            payload["echo"] = user_echo
+            return JSONResponse(payload, 404 if rsp.retcode == 1404 else 200)
 
     async def set_http_post(self, cfg: HTTPPostConfig) -> None:
         self._http_post = cfg

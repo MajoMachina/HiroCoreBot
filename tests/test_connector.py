@@ -128,6 +128,44 @@ class TestHTTP:
 
         run(main())
 
+    def test_http_timeout_cleans_awaiter_and_handles_unhashable_echo(self):
+        async def main():
+            adapter = Adapter(impls=[])
+            await adapter.connector.set_http(HTTPConfig(url="http://127.0.0.1:0"), timeout=0.05)
+            app = adapter.connector.http_app
+            assert app is not None
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                rsp = await client.post("/get_login_info", json={"echo": {"seq": 1}})
+                assert rsp.status_code == 503
+                assert rsp.json()["echo"] == {"seq": 1}
+                assert adapter._pending_responses == {}
+
+                queued = json.loads(await adapter.connector.received.get())
+                await adapter.report(
+                    SendMessageResponse(status="ok", retcode=0, data=SendMsgRsp(message_id=1), echo=queued["echo"])
+                )
+
+                async def respond_once():
+                    data = await adapter.connector.received.get()
+                    call = json.loads(data)
+                    await adapter.report(
+                        SendMessageResponse(status="ok", retcode=0, data=SendMsgRsp(message_id=1), echo=call["echo"])
+                    )
+
+                worker = asyncio.create_task(respond_once())
+                ok_rsp = await client.post("/get_login_info", json={"echo": {"seq": 2}})
+                await worker
+                assert ok_rsp.status_code == 200
+                assert ok_rsp.json()["echo"] == {"seq": 2}
+
+            await adapter.report(
+                SendMessageResponse(status="ok", retcode=0, data=SendMsgRsp(message_id=1), echo={"seq": 3})
+            )
+            await adapter.close()
+
+        run(main())
+
 
 class TestForwardWebSocket:
     def test_forward_websocket_enforces_access_token(self):
