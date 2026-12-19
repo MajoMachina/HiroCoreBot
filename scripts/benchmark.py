@@ -526,9 +526,7 @@ async def section_dispatch() -> None:
     finally:
         service.cancel()
         cycle.cancel()
-        with suppress(asyncio.CancelledError):
-            await service
-            await cycle
+        await asyncio.gather(service, cycle, return_exceptions=True)
         await adapter.close()
 
     # 事件触发吞吐(无连接,纯序列化+分发)
@@ -585,9 +583,7 @@ async def section_http() -> None:
         service.cancel()
         await stop_servers(adapter)
         cycle.cancel()
-        with suppress(asyncio.CancelledError):
-            await service
-            await cycle
+        await asyncio.gather(service, cycle, return_exceptions=True)
         await adapter.close()
 
 
@@ -660,9 +656,7 @@ async def section_ws() -> None:
     service.cancel()
     await stop_servers(adapter)
     cycle.cancel()
-    with suppress(asyncio.CancelledError):
-        await service
-        await cycle
+    await asyncio.gather(service, cycle, return_exceptions=True)
     await adapter.close()
 
 
@@ -670,7 +664,7 @@ async def section_ws() -> None:
 
 
 class ResourceSampler:
-    """每 0.5s 从 /proc 采样本进程 CPU/RSS/线程/fd,按区段时间窗聚合。"""
+    """每 0.5s 从 /proc 采样本进程 CPU/RSS/线程/fd。"""
 
     def __init__(self) -> None:
         self.samples: list[tuple[float, float, int, int, int]] = []  # (wall, cpu%, rss_kb, threads, fds)
@@ -751,10 +745,11 @@ async def _sampler_loop(sampler: ResourceSampler) -> None:
 
 
 def _guard_tmp_path(path: str, *, suffix: str) -> str:
-    """仅允许 /tmp 下的基准专用文件,防止误写项目目录的真实数据。"""
+    """仅允许系统临时目录下的基准专用文件,防止误写项目目录的真实数据。"""
     ap = os.path.realpath(path)
-    if not ap.startswith("/tmp/") or not ap.endswith(suffix):
-        raise RuntimeError(f"基准拒绝使用危险路径: {ap} (仅允许 /tmp 下的 {suffix} 文件)")
+    tmp_root = os.path.realpath(tempfile.gettempdir())
+    if os.path.commonpath([ap, tmp_root]) != tmp_root or not ap.endswith(suffix):
+        raise RuntimeError(f"基准拒绝使用危险路径: {ap} (仅允许临时目录下的 {suffix} 文件)")
     return ap
 
 
@@ -797,52 +792,49 @@ async def main() -> None:
 
     Logger.create("hirocorebot", "WARNING", use_nf=False)  # 基准默认 WARNING,避免日志干扰
     quiet_library_logs()
-    tmpdir = tempfile.mkdtemp(prefix="hirocorebot_bench_")
-    db_path = _guard_tmp_path(os.path.join(tmpdir, "bench.db"), suffix=".db")
-    cache_path = _guard_tmp_path(os.path.join(tmpdir, "cache.json"), suffix=".json")
-    await im.info_mgr.init(path=db_path, migrate_from=cache_path)
-    # 预置 1000 个 uid<->uin 映射与一条消息(供 reply/私聊基准使用)
-    for i in range(1000):
-        await im.info_mgr.uid_mgr.add(f"u_{90000000 + i}", 90000000 + i)
-    await im.info_mgr.msgid_mgr.add(
-        im.MsgInfo(scene_type="group", scene_id=999, seq=999, uin=90000001, uid="u_90000001", timestamp=1, text="seed")
-    )
-    OB_MIXED_MSG.insert(
-        3, Reply(data=ReplyData(id=str(im.MsgIDPool._gen_id(im.MsgInfo(scene_type="group", scene_id=999, seq=999)))))
-    )
-    print(f"临时数据库: {db_path}")
+    with tempfile.TemporaryDirectory(prefix="hirocorebot_bench_") as tmpdir:
+        db_path = _guard_tmp_path(os.path.join(tmpdir, "bench.db"), suffix=".db")
+        cache_path = _guard_tmp_path(os.path.join(tmpdir, "cache.json"), suffix=".json")
+        await im.info_mgr.init(path=db_path, migrate_from=cache_path)
+        # 预置 1000 个 uid<->uin 映射与一条消息(供 reply/私聊基准使用)
+        for i in range(1000):
+            await im.info_mgr.uid_mgr.add(f"u_{90000000 + i}", 90000000 + i)
+        await im.info_mgr.msgid_mgr.add(
+            im.MsgInfo(
+                scene_type="group", scene_id=999, seq=999, uin=90000001, uid="u_90000001", timestamp=1, text="seed"
+            )
+        )
+        OB_MIXED_MSG.insert(
+            3,
+            Reply(data=ReplyData(id=str(im.MsgIDPool._gen_id(im.MsgInfo(scene_type="group", scene_id=999, seq=999))))),
+        )
+        print(f"临时数据库: {db_path}")
 
-    dump_task = asyncio.create_task(stack_dumper())
-    sampler = ResourceSampler()
-    sampler_task = asyncio.create_task(_sampler_loop(sampler))
-    bounds: list[tuple[str, float, float]] = []
-    loop = asyncio.get_running_loop()
-    try:
-        sections = [
-            ("模型层", section_model),
-            ("转换层", section_transform),
-            ("数据层", section_db),
-            ("分发链路", section_dispatch),
-            ("HTTP", section_http),
-            ("WebSocket", section_ws),
-        ]
-        for i, (label, fn) in enumerate(sections, 1):
-            if args.only and i != args.only:
-                continue
-            print(f"\n>>> 运行区段 {i}/{len(sections)}: {label}", flush=True)
-            t0 = loop.time()
-            await fn()
-            bounds.append((label, t0, loop.time()))
-    finally:
-        dump_task.cancel()
-        sampler_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await dump_task
-            await sampler_task
-        await im.info_mgr.close()
-        sampler.sample()
-        ResourceSampler.report(sampler.samples, db_path)
-        print("\n基准完成。")
+        dump_task = asyncio.create_task(stack_dumper())
+        sampler = ResourceSampler()
+        sampler_task = asyncio.create_task(_sampler_loop(sampler))
+        try:
+            sections = [
+                ("模型层", section_model),
+                ("转换层", section_transform),
+                ("数据层", section_db),
+                ("分发链路", section_dispatch),
+                ("HTTP", section_http),
+                ("WebSocket", section_ws),
+            ]
+            for i, (label, fn) in enumerate(sections, 1):
+                if args.only and i != args.only:
+                    continue
+                print(f"\n>>> 运行区段 {i}/{len(sections)}: {label}", flush=True)
+                await fn()
+        finally:
+            dump_task.cancel()
+            sampler_task.cancel()
+            await asyncio.gather(dump_task, sampler_task, return_exceptions=True)
+            await im.info_mgr.close()
+            sampler.sample()
+            ResourceSampler.report(sampler.samples, db_path)
+            print("\n基准完成。")
 
 
 if __name__ == "__main__":
