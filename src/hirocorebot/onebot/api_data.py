@@ -8,11 +8,9 @@ from .segments import Node, SegmentUnion
 if TYPE_CHECKING:
     from .events import GroupSender, PrivateSender
 
-    NODE = Node
     GROUP_SENDER = GroupSender
     PRIVATE_SENDER = PrivateSender
 else:
-    NODE = Any
     GROUP_SENDER = Any
     PRIVATE_SENDER = Any
 
@@ -132,7 +130,7 @@ class GetForwardMsgData(BaseModel):
 
 
 class GetForwardMsgRsp(BaseModel):
-    message: list[NODE]
+    message: list[Node]
 
 
 class SendLikeData(BaseModel):
