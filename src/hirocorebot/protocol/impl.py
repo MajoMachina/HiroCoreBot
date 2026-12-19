@@ -505,12 +505,19 @@ class HiroImpl:
         return self._group_member_response(data.group_id, data.user_id, member_rsp.body[0], user_info)
 
     @staticmethod
-    def _group_member_response(group_id: int, user_id: int, info: Any, user_info: Any) -> GetGroupMemberInfoResponse:
+    def _group_member_response(
+        group_id: int, user_id: int, info: Any, user_info: Any = None
+    ) -> GetGroupMemberInfoResponse:
+        if isinstance(user_info, list):
+            user_info = user_info[0] if user_info else None
         role = "member"
         if info.is_owner:
             role = "owner"
         elif info.is_admin:
             role = "admin"
+        sex: Literal["male", "female", "unknown"] = "unknown"
+        if user_info is not None:
+            sex = user_info.sex.name if user_info.sex.name != "notset" else "unknown"  # type: ignore
         return GetGroupMemberInfoResponse(
             status="ok",
             retcode=0,
@@ -519,9 +526,9 @@ class HiroImpl:
                 user_id=user_id,
                 nickname=info.nickname,
                 card="" if not info.name else info.name.string,
-                sex=user_info.sex.name if user_info.sex.name != "notset" else "unknown",  # type: ignore
-                age=user_info.age,
-                area=f"{user_info.country} {user_info.province} {user_info.city}",
+                sex=sex,
+                age=0 if user_info is None else user_info.age,
+                area="" if user_info is None else f"{user_info.country} {user_info.province} {user_info.city}",
                 join_time=info.joined_time,
                 last_sent_time=info.last_seen,
                 level="" if not info.level else str(info.level.num),
@@ -583,8 +590,19 @@ class HiroImpl:
         )
 
     @on(GetGroupMemberList)
-    async def get_group_member_list(self, data: GetGroupMemberListData) -> GetGroupMemberListResponse:
-        members = await self.hiro.client.get_grp_members(grp_id=data.group_id)
+    async def get_group_member_list(
+        self, data: GetGroupMemberListData, *, concurrency: int = 16
+    ) -> GetGroupMemberListResponse:
+        page = await self.hiro.client.get_grp_members(grp_id=data.group_id)
+        members = list(page.body)
+        next_key = getattr(page, "next_key", None)
+        while next_key:
+            key = next_key.decode() if isinstance(next_key, bytes) else next_key
+            page = await self.hiro.client.get_grp_members(grp_id=data.group_id, next_key=key)
+            members.extend(page.body)
+            next_key = getattr(page, "next_key", None)
+
+        sem = asyncio.Semaphore(concurrency)
 
         async def build(member: Any) -> GetGroupMemberInfoResponse | None:
             if not member.account.uin:
@@ -594,10 +612,15 @@ class HiroImpl:
                     return None
             else:
                 uin = member.account.uin
-            user_info = await self.hiro.client.get_user_info(uin)
+            async with sem:
+                try:
+                    user_info = await self.hiro.client.get_user_info(uin)
+                except Exception as e:  # noinspection PyBroadException
+                    logger.warning(f"get_user_info 失败,已降级空资料: uin={uin} err={e!r}")
+                    user_info = None
             return self._group_member_response(data.group_id, uin, member, user_info)
 
-        results = await asyncio.gather(*(build(member) for member in members.body))
+        results = await asyncio.gather(*(build(member) for member in members))
         return GetGroupMemberListResponse(
             status="ok",
             retcode=0,

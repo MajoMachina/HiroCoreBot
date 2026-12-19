@@ -568,3 +568,64 @@ def test_friend_message_quote_converts_to_reply_segment(tmp_path):
             await mgr.close()
 
     run(main())
+
+
+def test_group_member_list_paginates_limits_concurrency_and_falls_back_on_profile_error():
+    def make_member(uin: int, name: str):
+        return SimpleNamespace(
+            account=SimpleNamespace(uid=f"u_{uin}", uin=uin),
+            nickname=name,
+            name=None,
+            level=None,
+            is_owner=False,
+            is_admin=False,
+            joined_time=100,
+            last_seen=200,
+        )
+
+    class Client:
+        def __init__(self):
+            self.pages: list[str | None] = []
+            self.active = 0
+            self.max_active = 0
+
+        async def get_grp_members(self, grp_id: int, next_key: str | None = None):
+            self.pages.append(next_key)
+            if next_key is None:
+                return SimpleNamespace(
+                    body=[make_member(1, "A"), make_member(2, "B"), make_member(3, "C")],
+                    next_key=b"page2",
+                )
+            return SimpleNamespace(body=[make_member(4, "D"), make_member(5, "E")], next_key=None)
+
+        async def get_user_info(self, uin: int):
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+            try:
+                await asyncio.sleep(0.01)
+                if uin == 3:
+                    raise RuntimeError("profile failed")
+                return SimpleNamespace(
+                    age=20,
+                    country="CN",
+                    province="GD",
+                    city="SZ",
+                    sex=SimpleNamespace(name="male"),
+                )
+            finally:
+                self.active -= 1
+
+    async def main():
+        client = Client()
+        impl = HiroImpl(cast(Any, None), cast(Any, SimpleNamespace(client=client)), cast(Any, None))
+        rsp = await impl.get_group_member_list(GetGroupMemberListData(group_id=30001), concurrency=2)
+        members = rsp.data.root
+
+        assert client.pages == [None, "page2"]
+        assert client.max_active <= 2
+        assert [m.user_id for m in members] == [1, 2, 3, 4, 5]
+        by_id = {m.user_id: m for m in members}
+        assert (by_id[3].sex, by_id[3].age, by_id[3].area) == ("unknown", 0, "")
+        assert (by_id[1].sex, by_id[1].age, by_id[1].area) == ("male", 20, "CN GD SZ")
+
+    run(main())
