@@ -51,6 +51,7 @@ class Connector:
         self.received: asyncio.Queue[str] = asyncio.Queue()
         self.active_websocket_servers: dict[Literal["root", "api", "event"], WebSocket] = dict()
         self.forward_send_timeout = 2.0
+        self.trigger_timeout = 10.0
         self._servers: list[UvicornServer] = []
         self._ws_send_locks: dict[int, asyncio.Lock] = {}
         self._reverse_ws: dict[ReverseRole, ClientConnection | None] = {
@@ -283,34 +284,35 @@ class Connector:
             await self._forward_websocket_push(socket, data)
 
     async def trigger(self, data: str) -> None:
-        tasks = []
         logger.trace(f"Event trigger: {data}")
+        tasks: list[asyncio.Task[None]] = []
         if self._http_post is not None:
             tasks.append(asyncio.create_task(self._http_post_push(data)))
-        tasks.append(asyncio.create_task(self._send_reverse_ws(data, "Event", "Universal")))
+        if self._reverse_ws["Event"] is not None or self._reverse_ws["Universal"] is not None:
+            tasks.append(asyncio.create_task(self._send_reverse_ws(data, "Event", "Universal")))
         for key in ("root", "event"):
             socket = self.active_websocket_servers.get(key)
             if socket is None or socket.client_state == socket.client_state.DISCONNECTED:
                 continue
             tasks.append(asyncio.create_task(self._forward_websocket_push(socket, data)))
-
-        event = asyncio.Event()
-        execute = asyncio.create_task(self._push_execute(tasks, event))
-        try:
-            await asyncio.wait_for(event.wait(), timeout=10)
-        except TimeoutError:
-            logger.warning("event trigger timed out, giving up")
-            execute.cancel()
-            with suppress(asyncio.CancelledError):
-                await execute
-
-    @staticmethod
-    async def _push_execute(tasks: list[asyncio.Task], event: asyncio.Event) -> None:
-        try:
-            await asyncio.gather(*tasks)
-            event.set()
-        except asyncio.CancelledError:
+        if not tasks:
             return
+
+        done: set[asyncio.Task[None]] = set()
+        pending: set[asyncio.Task[None]] = set(tasks)
+        try:
+            done, pending = await asyncio.wait(tasks, timeout=self.trigger_timeout)
+            if pending:
+                logger.warning("event trigger timed out, giving up")
+        finally:
+            if pending:
+                for task in pending:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            if not task.cancelled() and (exc := task.exception()) is not None:
+                logger.warning(f"event trigger task failed: {exc!r}")
 
     async def _forward_websocket_push(self, socket: WebSocket, data: str) -> None:
         async def send() -> None:

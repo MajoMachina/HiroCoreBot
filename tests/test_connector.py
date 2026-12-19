@@ -373,3 +373,37 @@ def test_http_post_pushes_hmac_signed_event_with_self_id():
         await stop_tasks(server_task)
 
     run(main())
+
+
+def test_trigger_cancels_hanging_tasks_and_does_not_stall_on_exception():
+    async def main():
+        adapter = Adapter(impls=[])
+        connector = adapter.connector
+        connector.trigger_timeout = 0.05
+        connector._http_post = HTTPPostConfig(url="http://127.0.0.1:1")
+
+        cancelled = asyncio.Event()
+
+        async def hang(_data: str) -> None:
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+
+        connector._http_post_push = cast(Any, hang)
+        started = asyncio.get_running_loop().time()
+        await connector.trigger("{}")
+        assert asyncio.get_running_loop().time() - started < 1
+        assert cancelled.is_set()
+
+        async def boom(_data: str) -> None:
+            raise RuntimeError("push error")
+
+        connector.trigger_timeout = 5.0
+        connector._http_post_push = cast(Any, boom)
+        started = asyncio.get_running_loop().time()
+        await connector.trigger("{}")
+        assert asyncio.get_running_loop().time() - started < 1
+
+    run(main())
