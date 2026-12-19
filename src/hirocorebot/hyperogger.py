@@ -1,7 +1,5 @@
 import datetime
 import logging
-import sys
-import traceback
 from typing import Any, ClassVar
 
 from .utils import NerdICONs, color_txt, rgb
@@ -69,32 +67,6 @@ class Logger:
             self.log("未知的日志等级", self.levels.ERROR)
 
         return self
-
-    @staticmethod
-    def format_exec():
-        exc_type, exc_value, exc_traceback = sys.exc_info()
-        formatted = color_txt("\nTraceback: \n\n", rgb(255, 47, 47))
-        tb_frames = traceback.extract_tb(exc_traceback)
-        file_txt = color_txt("File", rgb(85, 173, 238))
-        line_txt = color_txt("line", rgb(85, 173, 238))
-        for frame in tb_frames:
-            filename, lineno, func_name, code = frame
-            formatted += (
-                f"  {file_txt} {color_txt(filename, rgb(104, 255, 244))},"
-                f" {line_txt} {color_txt(str(lineno), rgb(215, 255, 255))},"
-                f" in {color_txt(func_name, rgb(70, 172, 107))}\n"
-                f"      {color_txt(code, rgb(255, 255, 255))}\n\n"
-            )
-        formatted += f"{color_txt(exc_type.__name__, rgb(255, 47, 47))}: "  # type: ignore
-        formatted += color_txt(exc_value, rgb(255, 255, 255)) + "\n"  # type: ignore
-
-        return formatted
-
-    def register_hook(self) -> None:
-        def hook(_exc_t: Any, _exc_v: Any, _exc_tb: Any) -> None:
-            self.error(self.format_exec())
-
-        sys.excepthook = hook
 
     def name_custom(self, name: str) -> "Logger":
         new_logger = type(self)(self._use_nf, key=self._key)
