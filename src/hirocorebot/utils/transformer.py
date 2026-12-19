@@ -260,12 +260,12 @@ async def to_hiro_msg(
             )
         elif isinstance(i, seg.Forward):
             if i.data.content:
-                content = cast("list[seg.SegmentUnion]", i.data.content)
+                content = cast(list[seg.SegmentUnion], i.data.content)
                 new.append(
                     elems.MulitMsg(
                         messages=cast(
                             list[elems.ForwardNode],
-                            cast(object, await to_hiro_msg(content, hiro_client, target)),
+                            await to_hiro_msg(content, hiro_client, target),
                         )
                     )
                 )
@@ -334,6 +334,8 @@ async def to_hiro_msg(
             if scheme in ["http", "https"]:
                 async with httpx.AsyncClient() as cli:
                     response = await cli.get(url.geturl())
+                    if response.status_code != 200:
+                        continue
                     if target.target == "group":
                         voice = await hiro_client.upload_grp_audio(grp_id=target.id, voice=io.BytesIO(response.content))
                     else:
