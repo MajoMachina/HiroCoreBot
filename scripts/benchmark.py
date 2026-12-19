@@ -167,27 +167,21 @@ class StubClient:
         return self._seq
 
     # 发消息
-    async def send_grp_msg(self, grp_id: int, msg_chain: Any) -> int:
+    async def send_grp_msg(self, grp_id: int, msg_chain: Any) -> tuple[int, int]:
         await stub_rtt()
-        return self._next()
+        return self._next(), 1
 
-    async def send_friend_msg(self, uid: str, msg_chain: Any) -> int:
+    async def send_friend_msg(self, uid: str, msg_chain: Any) -> tuple[int, int]:
         await stub_rtt()
-        return self._next()
+        return self._next(), 1
 
-    async def send_grp_forward_msg(self, msg: Any, grp_id: int) -> int:
+    async def send_grp_forward_msg(self, msg: Any, grp_id: int) -> tuple[int, int]:
         await stub_rtt()
-        return self._next()
+        return self._next(), 1
 
-    async def send_friend_forward_msg(self, msg: Any, uid: str) -> int:
+    async def send_friend_forward_msg(self, msg: Any, uid: str) -> tuple[int, int]:
         await stub_rtt()
-        return self._next()
-
-    # 查消息
-    @staticmethod
-    async def get_grp_msg(**kw: Any) -> list[Any]:
-        await stub_rtt()
-        return [SimpleNamespace(rand=1)]
+        return self._next(), 1
 
     # 用户信息
     @staticmethod
