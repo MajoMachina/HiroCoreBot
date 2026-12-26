@@ -50,12 +50,13 @@ PC 端签名请求会发到 `{signer_url}/api/sign/sec-sign`。
 
 ### 安卓协议
 
-选了 `android_phone` 或 `android_pad` 之后，登录走的是 OICQ `0x810_9` 那套包，和 PC 的 NT 登录不是一条路。签名请求会发到 `{signer_url}/api/sign`，请求体包含 `uin`、`cmd`、`seq`、`buffer`、`guid`、`version`、`qua`，返回里从 `data.sign`、`data.token`、`data.extra` 读签名。除此之外还会请求两个安卓专用接口：
+选了 `android_phone` 或 `android_pad` 之后，登录走的是 OICQ `0x810_9` 那套包，和 PC 的 NT 登录不是一条路。安卓签名走的是另一套约定：三个接口都以 `{signer_url}` 为基础地址平级排列，请求体包含 `uin`、`cmd`、`seq`、`buffer`、`guid`、`version`、`qua`，返回里从 `data.sign`、`data.token`、`data.extra` 读签名。
 
+- `{signer_url}/sign`：拿签名
 - `{signer_url}/energy`：拿 TLV 544
 - `{signer_url}/get_tlv553`：拿 TLV 553
 
-签名服务必须同时支持这三个接口，缺一个都可能登录失败；只支持 PC 那套规范的服务切到安卓协议会直接卡在签名失败。
+签名服务必须同时支持这三个接口，缺一个都可能登录失败；只支持 PC 那套规范的服务切到安卓协议会直接卡在签名失败。`signer_token` 会作为 Bearer Token 随请求发送。某个接口在上述地址返回 404 时，会改用 hiro-qq 原来的布局 `{signer_url}/api/sign`（`energy`、`get_tlv553` 接在它后面），所以按旧布局部署的服务也还能用。
 
 ## 从签名服务器获取 appinfo
 
@@ -74,7 +75,7 @@ PC 端签名请求会发到 `{signer_url}/api/sign/sec-sign`。
 请求地址是在签名接口后面接 `/appinfo_v2`：
 
 - PC 协议：`{signer_url}/api/sign/sec-sign/appinfo_v2`
-- 安卓协议：`{signer_url}/api/sign/appinfo_v2`
+- 安卓协议：`{signer_url}/sign/appinfo_v2`
 
 返回格式兼容 Lagrange V2，读取 `data` 或 `value` 对象。
 

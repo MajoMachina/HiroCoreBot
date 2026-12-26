@@ -11,6 +11,8 @@ from ..config import BotConfig
 from ..hyperogger import Logger
 from ..onebot import Adapter as OneBotAdapter
 from ..onebot import events as onebot_events
+from ..utils.android_protocol import install as install_android_protocol
+from ..utils.android_sign import make_android_sign_provider
 from ..utils.infomgr import info_mgr
 from ..utils.sign_provider import SignFactory, load_sign_provider
 from .handle import HiroEventHandler
@@ -30,6 +32,8 @@ class HiroProtocol:
         self.status = onebot_events.BotStatus(online=False, good=True)
         self._disable_sent = False
         self._tasks: list[asyncio.Task[None]] = []
+        if cfg.login.protocol.startswith("android"):
+            install_android_protocol()
         self._sign_provider = self._load_sign_provider()
         self.hiro = self._build_hiro()
 
@@ -46,20 +50,30 @@ class HiroProtocol:
         return load_sign_provider(self.cfg.login.sign_provider_path, self.cfg.login.sign_provider_entry)
 
     def _build_hiro(self) -> Hiro:
+        is_android = self.cfg.login.protocol.startswith("android")
         protocol = "custom" if self.cfg.login.use_custom else self.cfg.login.protocol
-        sign_path = "/api/sign" if protocol.startswith("android") else "/api/sign/sec-sign"
+        # Android signers append /sign, /energy and /get_tlv553 to the base url themselves.
+        sign_path = "/sign" if is_android else "/api/sign/sec-sign"
+        signer_url = self.cfg.login.signer_url.rstrip("/") if is_android else self.cfg.login.signer_url
+        holder: dict[str, Hiro] = {}
+        sign_provider = self._sign_provider
+        if sign_provider is None and is_android:
+            sign_provider = make_android_sign_provider(
+                self.cfg.login.signer_url, self.cfg.login.signer_token, self.cfg.login.protocol, holder
+            )
         hiro = Hiro(
             self.cfg.login.uin,
             protocol,
-            (self.cfg.login.signer_url + sign_path)
+            (signer_url + sign_path)
             .replace("https://", f"https://{self.cfg.login.signer_token}@")
             .replace("http://", f"http://{self.cfg.login.signer_token}@"),
             custom_protocol_path=self.cfg.login.appinfo_path,
             use_ipv6=self.cfg.login.use_ipv6,
             use_optimum=self.cfg.login.use_optimum,
             fetch_appinfo=self.cfg.login.fetch_appinfo,
-            custom_sign_provider=cast(Any, self._sign_provider),
+            custom_sign_provider=cast(Any, sign_provider),
         )
+        holder["hiro"] = hiro
 
         password = self.cfg.login.password
         if password:
