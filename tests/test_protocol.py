@@ -146,12 +146,20 @@ def test_connector_close_stops_uvicorn_server():
     run(main())
 
 
-def test_adapter_cycle_survives_connector_crash():
+def test_adapter_cycle_survives_connector_crash(monkeypatch):
     async def main():
-        adapter = Adapter(impls=[ForwardWebsocketConfig(url="ws://bad")])
+        adapter = Adapter(impls=[ForwardWebsocketConfig(url="ws://127.0.0.1:0")])
         await adapter.setup()
+
+        async def crash() -> None:
+            raise RuntimeError("connector crashed")
+
+        monkeypatch.setattr(adapter.connector, "run", crash)
         task = asyncio.create_task(adapter.cycle())
-        await asyncio.sleep(0.1)
+        for _ in range(300):
+            if adapter._connector_task is not None and adapter._connector_task.done():
+                break
+            await asyncio.sleep(0.01)
 
         assert not task.done()
         assert adapter._connector_task is not None and adapter._connector_task.done()
@@ -160,6 +168,11 @@ def test_adapter_cycle_survives_connector_crash():
             await task
 
     run(main())
+
+
+def test_invalid_listen_url_is_rejected():
+    with pytest.raises(ValueError, match="连接地址无效"):
+        Adapter(impls=[ForwardWebsocketConfig(url="")])
 
 
 def test_lifecycle_events_disable_once_and_mark_connections_online():
