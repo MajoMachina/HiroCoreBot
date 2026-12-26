@@ -50,8 +50,9 @@ PC 端签名请求会发到 `{signer_url}/api/sign/sec-sign`。
 
 ### 安卓协议
 
-选了 `android_phone` 或 `android_pad` 之后，登录走的是 OICQ `0x810_9` 那套包，和 PC 的 NT 登录不是一条路。签名请求会发到 `{signer_url}/api/sign`，请求体包含 `uin`、`cmd`、`seq`、`buffer`、`guid`、`version`、`qua`，返回里从 `data.sign`、`data.token`、`data.extra` 读签名。除此之外还会请求两个安卓专用接口：
+选了 `android_phone` 或 `android_pad` 之后，登录走的是 OICQ `0x810_9` 那套包，和 PC 的 NT 登录不是一条路。`signer_url` 填签名服务的基础地址，hiro-qq 会请求这三个接口，请求体包含 `uin`、`cmd`、`seq`、`buffer`、`guid`、`version`、`qua`，返回里从 `data.sign`、`data.token`、`data.extra` 读签名：
 
+- `{signer_url}/sign`：拿签名
 - `{signer_url}/energy`：拿 TLV 544
 - `{signer_url}/get_tlv553`：拿 TLV 553
 
@@ -71,10 +72,10 @@ PC 端签名请求会发到 `{signer_url}/api/sign/sec-sign`。
 
 开启后，`login.protocol` 只负责两件事：决定签名接口走 PC 还是安卓，以及拉取失败时用哪套内置参数兜底。
 
-请求地址是在签名接口后面接 `/appinfo_v2`：
+请求地址：
 
 - PC 协议：`{signer_url}/api/sign/sec-sign/appinfo_v2`
-- 安卓协议：`{signer_url}/api/sign/appinfo_v2`
+- 安卓协议：`{signer_url}/sign/appinfo_v2`
 
 返回格式兼容 Lagrange V2，读取 `data` 或 `value` 对象。
 

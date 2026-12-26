@@ -219,3 +219,19 @@ def test_custom_sign_provider_is_loaded_and_reused_when_hiro_is_rebuilt(tmp_path
     rebuilt = protocol._build_hiro()
     assert rebuilt._custom_sign_provider is factory
     assert rebuilt.use_ipv6 is protocol.cfg.login.use_ipv6
+
+
+@pytest.mark.parametrize("use_custom", [False, True])
+def test_android_protocols_pass_the_sign_api_base(use_custom):
+    cfg = BotConfig(
+        login={
+            "uin": 123,
+            "password": "pw",
+            "protocol": "android_pad",
+            "use_custom": use_custom,
+            "signer_url": "https://sign.example.com",
+            "signer_token": "tok",
+        }
+    )
+    protocol = HiroProtocol(cfg, Adapter(impls=[]))
+    assert protocol.hiro._sign_url == "https://tok@sign.example.com"
