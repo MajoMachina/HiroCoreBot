@@ -47,7 +47,9 @@ class HiroProtocol:
 
     def _build_hiro(self) -> Hiro:
         protocol = "custom" if self.cfg.login.use_custom else self.cfg.login.protocol
-        sign_path = "/api/sign" if protocol.startswith("android") else "/api/sign/sec-sign"
+        # hiro-qq takes the base url of the sign API for Android, and the full sign endpoint otherwise.
+        android = self.cfg.login.protocol.startswith("android")
+        sign_path = "" if android else "/api/sign/sec-sign"
         hiro = Hiro(
             self.cfg.login.uin,
             protocol,
