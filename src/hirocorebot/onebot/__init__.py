@@ -113,9 +113,10 @@ class Adapter:
     def _connector_done(task: asyncio.Task) -> None:
         if task.cancelled():
             return
-        if exc := task.exception():
+        exc = task.exception()
+        if exc is not None:
             logger.error(f"Connector 异常退出: {exc!r}")
-            logger.error(traceback.format_exc())
+            logger.error("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
 
     async def cycle(self) -> NoReturn:
         self._connector_task = asyncio.create_task(self.connector.run())

@@ -26,6 +26,13 @@ logger = Logger.fetch("hirocorebot").name_custom("hirocorebot.onebot.connector")
 ReverseRole = Literal["API", "Event", "Universal"]
 
 
+def _listen_address(url: str) -> tuple[str, int]:
+    parsed = urlparse(url)
+    if parsed.hostname is None or parsed.port is None:
+        raise ValueError(f"连接地址无效, 需要包含 host 和端口, 例如 ws://127.0.0.1:5004: {url!r}")
+    return parsed.hostname, parsed.port
+
+
 def _convert_str(value: object) -> object:
     if not isinstance(value, str):
         return value
@@ -45,6 +52,9 @@ class Connector:
         self.adapter = adapter
         self.impls = impls
         self.access_token = access_token
+        for i in impls:
+            if isinstance(i, (ForwardWebsocketConfig, HTTPConfig)):
+                _listen_address(i.url)
         self.self_id: int = 0
         self.forward_app: FastAPI | None = None
         self.http_app: FastAPI | None = None
@@ -255,10 +265,7 @@ class Connector:
                 app = self.http_app
             if app is None:
                 continue
-            url = urlparse(i.url)
-            host = url.hostname
-            port = url.port
-            assert host is not None and port is not None
+            host, port = _listen_address(i.url)
             server = UvicornServer(UvicornConfig(app, host=host, port=port, log_config=None))
             self._servers.append(server)
             tasks.append(asyncio.create_task(server.serve()))
