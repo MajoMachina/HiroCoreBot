@@ -36,9 +36,10 @@ API、事件、消息段和通信方式的支持情况见 [OneBot 兼容范围](
 
 ## 快速开始
 
-### 方式一：使用预编译可执行文件（推荐）
+### 方式一：使用预编译可执行文件
 
-前往 [Actions](https://github.com/MajoMachina/HiroCoreBot/actions/workflows/build_release.yaml) 下载与您设备架构对应的产物（`-linux-x64` / `-linux-arm64` / `-macos-arm64` / `-windows-x64` / `-windows-arm64`）并解压，随后运行：
+前往 [Releases](https://github.com/MajoMachina/HiroCoreBot/releases) 或 
+[Actions](https://github.com/MajoMachina/HiroCoreBot/actions/workflows/build_release.yaml) 下载与您设备架构对应的产物（`-linux-x64` / `-linux-arm64` / `-macos-arm64` / `-windows-x64` / `-windows-arm64`）并解压，随后运行：
 
 ```shell
 ./hirocorebot-v<版本号>-<平台>-<架构>       # Linux / macOS
